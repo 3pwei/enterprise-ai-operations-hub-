@@ -1,6 +1,6 @@
 # Phase 04 procurement workflow
 
-This demo uses simulated ERP, EIP and manufacturing data. The Phase 04 route is deterministic and works without an API key. The existing chat may use the Agents SDK with an API key, but it cannot submit or approve purchases.
+This demo uses simulated ERP, EIP and manufacturing data. The Phase 04 route is deterministic and works without an API key. Developer LLM chat can request a draft when the user authorizes one SKU and the backend verifies inventory and purchase SOP evidence. A manager submits the draft through the Workflow Console, producing a pending simulated approval.
 
 ## Workflow and handoff
 
@@ -22,7 +22,9 @@ This demo uses simulated ERP, EIP and manufacturing data. The Phase 04 route is 
 
 `submitted`, `cancelled`, and `no_gap` cannot be retried or submitted again (repeating an already submitted confirmation returns the same IDs). If a process is interrupted while running, a retry is possible after 60 seconds. Read calls have a 12-second timeout and one bounded retry. Failed requests keep their history and a generic error without exposing transport details. State and event tables survive API restarts when the DB volume is retained. Cancellation during MCP work wins: the runner checks the stored status before saving a draft. A draft is stale when its product revision or active rule ID differs; submitting rejects it even when quantities happen to match. Create a new task to recalculate. Submitted requests retain their historical rule and result.
 
-The local setup uses bearer tokens and role records, not SSO. The public simulation uses isolated signed-cookie workspaces and role switching only within the visitor's workspace. The manager-only submit and EIP checks happen server-side; hiding controls in the UI is for clarity. SQLAlchemy `create_all` adds new tables to an earlier demo DB; startup aligns PostgreSQL sequences with fixed seed IDs. This is a demo upgrade path, not a migration framework. No real SAP/EIP integration, production auth, or live LLM workflow evaluation has been performed.
+The local setup uses bearer tokens and role records, not SSO. The public simulation uses isolated signed-cookie workspaces and role switching only within the visitor's workspace. The manager-only submit and EIP checks happen server-side; hiding controls in the UI is for clarity. SQLAlchemy `create_all` adds new tables to an earlier demo DB; startup aligns PostgreSQL sequences with fixed seed IDs. This is a demo upgrade path, not a migration framework.
+
+The isolated [Phase 06B live evaluation](live-agent-verification.md) verified the Operations Agent's P-300 draft handoff through the real OpenAI API. It checks for a 16-unit draft awaiting confirmation and no new purchase order, EIP approval or workflow submission. Manager confirmation and the public workflow are covered separately by offline tests and Compose CI.
 
 ## Reproduce
 

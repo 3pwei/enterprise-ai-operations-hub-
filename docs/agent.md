@@ -20,9 +20,9 @@
 ## Reproduce the checks
 
 - Run `pytest -q tests/test_orchestration.py`. The 30 fixed prompts in `tests/fixtures/agent_cases.json` exercise scripted SDK tool calls and role-dependent tool exposure. Separate integration cases invoke actual MCP subprocesses and the purchase Workflow. The fixed suite measures orchestration wiring against scripted choices.
-- See [Phase 06B Live Agent verification](live-agent-verification.md) for the manual 20-case suite, cost preflight and current verification results.
+- The recorded post-PR #9 Lightsail run passed all 20 fixed cases through the real OpenAI API, including the analyst approval lookup denial with zero MCP tool calls. See [Phase 06B Live Agent verification](live-agent-verification.md) for the isolated evaluation setup, results and cost preflight.
 
-## Phase 06 baseline verification report
+## Historical Phase 06 baseline verification report
 
 Local run on 2026-11-28 with Python 3.12, OpenAI Agents SDK 0.26.0 and system-compatible Chromium.
 
@@ -36,4 +36,4 @@ Local run on 2026-11-28 with Python 3.12, OpenAI Agents SDK 0.26.0 and system-co
 | Playwright UI tests | 3 passed using stubbed API responses |
 | Playwright workflow integration | 1 passed against local FastAPI, MCP and SQLite |
 | Developer and public Docker Compose | Docker is unavailable locally. The repository CI runs these checks with PostgreSQL and pgvector. |
-| OpenAI API | Unverified. The independent smoke command returned `not_verified` and exit 77 because `OPENAI_API_KEY` is absent. |
+| OpenAI API at the Phase 06 baseline | The smoke command returned `not_verified` and exit 77 because the baseline environment had no API key. See the separate [Phase 06B live results](live-agent-verification.md#recorded-live-llm-run-after-pr-9). |

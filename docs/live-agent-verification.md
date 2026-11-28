@@ -1,5 +1,26 @@
 # Phase 06B Live Agent verification
 
+## Recorded Live LLM run after PR #9
+
+The reported AWS Lightsail evaluation used the real OpenAI API, temporary SQLite seeded with simulated enterprise data, and actual Data, ERP, EIP and Knowledge stdio MCP tools. The evaluator called the developer orchestration entry point directly. The run took place in a separate evaluation environment and did not exercise the deployed HTTP API, browser, or production Docker and PostgreSQL stack.
+
+| Metric | Recorded result |
+| --- | --- |
+| Model | `gpt-4o-mini` |
+| Cases passed | 20/20 (100%) |
+| Tool accuracy | 100% |
+| Provider calls | 56 |
+| Input tokens | 19,124 |
+| Output tokens | 1,117 |
+| Estimated cost from reported usage | US$0.0035388 |
+| Per-case P50 latency | 4,001.5 ms |
+| Per-case P95 latency | 8,394.15 ms |
+| Total run duration | 88,172 ms |
+| `approval-rbac` | `access_denied`, zero MCP tool calls |
+| `stop_reason` | `null` |
+
+The cases cover single- and multi-step tool selection, citations, ambiguity, authorization, invalid inputs and an explicitly authorized procurement draft. The results apply to this model and this single run of 20 fixed cases. They do not establish reliability or safety for unseen requests, other models, or a production deployment. Semantic intent classification can still misread requests. The backend authorizes the plan and checks it again at dispatch, and MCP independently checks the actor's capability and role.
+
 ## Manual run
 
 Install the developer dependencies with `pip install -e '.[dev]'`. Run the preflight from the repository root before confirming paid execution.
@@ -24,16 +45,20 @@ The command exits 0 when every selected case passes, 1 for a failed or incomplet
 
 In the reported pre-fix live run, 19 of 20 cases passed. For `approval-rbac`, the analyst had no EIP approval tool, and the model substituted `order_status` for the approval lookup. Both systems had a record with ID 1. The ERP read was authorized for the analyst and returned an unrelated sales order.
 
-The same prompt now requires an explicit backend `access_denied` and an empty tool trace to pass. An answer that declines without the backend denial fails the case. Run the full live suite again after the fix to measure success rate, tool accuracy, usage and latency.
+After [PR #9](https://github.com/3pwei/enterprise-ai-operations-hub-/pull/9), a tool-free model turn identifies the requested operations. If an analyst's plan includes an individual EIP approval lookup, the backend denies the entire request before dispatch. The evaluator keeps the original prompt and requires an explicit `access_denied` and an empty tool trace. The recorded post-fix run met both conditions.
 
-## Original PR #8 verification record
+## Offline tests and CI
 
-| Check | Phase 06B result |
+| Check | Evidence and scope |
 | --- | --- |
-| Live LLM | **NOT VERIFIED**. No API key was present. Preflight exited 77. |
-| Actual success rate, tool accuracy, latency and usage-based cost | Unavailable. Zero live cases and zero paid requests. |
-| pytest, including MCP, RAG and Workflow regression | 108 passed locally. |
-| Ruff and mypy | Passed locally. |
-| Vite production build | Passed locally. |
-| Playwright | Three UI tests and one workflow integration test passed locally. The integration run used FastAPI, real stdio MCP and SQLite. |
-| PostgreSQL/pgvector and public Compose browser checks | Repository CI covers these environments. Docker was unavailable in the local workspace. |
+| Offline agent and evaluator tests | The 30 fixed Agent cases use scripted model choices. Separate tests cover real stdio MCP and workflow integration, RBAC, the evaluator budget and simulated provider failures. These tests make no paid OpenAI requests. |
+| GitHub Actions | [Master CI after PR #9](https://github.com/3pwei/enterprise-ai-operations-hub-/actions/runs/46144712760) passed backend, frontend, developer Compose and public-demo Compose jobs. The isolated jobs exercise PostgreSQL/pgvector, fixed RAG cases, the browser procurement workflow and public workspace isolation. |
+| Historical preflight | PR #8 and PR #9 recorded `not_verified` (exit 77) when their development environments had no API key. Those preflights used no paid requests. The Lightsail results above come from a later, separate live run. |
+
+## Production deployment verification pending for Phase 06B
+
+- Confirm the revision running on the formal host and verify external DNS, HTTPS, redirects and cookie settings.
+- Run the deployed public knowledge and procurement flows with two independent browser sessions. Check workspace isolation, simulated manager submission, the pending EIP result and rejection of developer bearer credentials.
+- Verify the deployed PostgreSQL/pgvector persistence and backup/restore procedure, plus host monitoring and edge throttling. See the [deployment guide](deployment.md).
+
+The public simulation runs in Mock Mode with operational chat disabled. Any future live model verification through a deployed developer API would require a separate private environment.

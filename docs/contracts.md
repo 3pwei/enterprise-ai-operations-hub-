@@ -7,7 +7,8 @@ API accepts JSON and returns JSON. `/health` is public and verifies DB access. `
 | `GET /api/me` | bearer credential | `{id, name, role}` |
 | `GET /api/products` | bearer credential | `[{sku, name, inventory, reorder_point}]` |
 | `GET /api/dashboard` | bearer credential | `{kpi, issues, sales}`, each `{source, data}` |
-| `POST /api/chat` | `{message}` (2–1000 chars), bearer credential | `{mode: "mock"|"llm", answer, trace: [{tool, input, source, output}]}` |
+| `POST /api/chat` | Developer bearer credential, `{message}` (2–1000 chars) and optional LLM draft authorization `draft_sku` | LLM: `{mode, agent, answer, execution, draft, citations}`. Mock: `{mode, answer, trace}` or the Knowledge Q&A response for policy questions. Public mode disables this route. |
+| `GET /api/agent/executions/{run_id}` | Developer bearer credential and execution UUID | Saved LLM execution summary for the run owner. Returns 404 for other users, unknown runs and public mode. |
 | `POST /api/workflows` | `{message}` (6–1000 chars with one SKU and procurement intent) | Persisted draft or `no_gap`/`failed` workflow |
 | `GET /api/workflows`, `GET /api/workflows/{id}` | bearer credential | Own workflow(s); manager may read all; includes events and draft |
 | `POST /api/workflows/{id}/retry` | bearer credential | Re-run failed or stale running task (60-second lease) |

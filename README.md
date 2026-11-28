@@ -45,10 +45,14 @@ Each MCP server runs as a stdio subprocess (`python -m backend.mcp_servers.data`
 
 - The bearer tokens are demo credentials configured by the operator. UI keeps the token only in React memory and sends it to the API; server signs a 120-second capability for MCP calls. MCP tools verify signature, active user, role, inputs, and log calls. Approval status is manager-only. Purchase submission is a separate, manager-only API transaction after explicit human confirmation; the LLM can queue a scoped draft for the server workflow through a bounded tool.
 - The developer Compose setup uses shared demo bearer tokens; **do not publish its ports**. The separate `deploy/compose.yaml` uses cookie-bound 24-hour visitor workspaces, isolated products/orders/rules/workflows, disabled shared tokens and operational chat, shared-document knowledge Q&A, bounded per-workspace operations, and only exposes HTTPS through Caddy. Visitors can switch simulated roles in their own workspace; this is not enterprise authentication. Public operation still requires origin-side protection against session creation floods, external backups, monitoring, and a hosting/security review.
-- See the [Operations Agent demo](docs/agent.md) for authorized drafts, trace records, the 30-case offline evaluation. The [Phase 06B verification guide](docs/live-agent-verification.md) covers the opt-in 20-case OpenAI evaluation and the current verification results.
+- See the [Operations Agent demo](docs/agent.md) for authorized drafts, execution records and the 30-case offline evaluation.
 
 See [workflow design and demo](docs/workflow.md), [architecture](docs/architecture.md), [RAG design and fixed evaluation](docs/rag.md), and [deployment plan](docs/deployment.md).
 
 ## Verification
 
-Backend: `pytest -q && ruff check backend tests && mypy backend --follow-imports=silent`. Frontend: `cd frontend && npm run build && npx playwright install chromium && npm run test:e2e`. GitHub Actions checks the developer Compose flow with real UI/API/MCP/PostgreSQL Playwright and the isolated public Compose flow with two browser visitors. It also runs the 29 knowledge cases against real PostgreSQL and pgvector. Local Playwright needs a browser installation and a compatible desktop environment. See [API and MCP contracts](docs/contracts.md).
+- **Live LLM.** The post-PR #9 Lightsail run passed 20 of 20 fixed cases with 100% tool accuracy using `gpt-4o-mini` and the real OpenAI API. It used isolated SQLite, synthetic ERP/EIP records and real stdio MCP subprocesses. The [Phase 06B verification report](docs/live-agent-verification.md) records the metrics, scope and pending production deployment checks.
+- **Offline tests.** Run `pytest -q && ruff check backend tests && mypy backend --follow-imports=silent` for backend checks. Run `cd frontend && npm run build && npx playwright install chromium && npm run test:e2e` for the frontend. Scripted model and Mock Mode tests require no paid LLM. Local Playwright needs a browser installation and a compatible desktop environment.
+- **CI.** GitHub Actions runs the developer Compose browser workflow, the isolated public Compose flow with two browser visitors, and 29 knowledge cases against PostgreSQL/pgvector in CI.
+
+See [API and MCP contracts](docs/contracts.md).

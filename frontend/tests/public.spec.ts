@@ -8,10 +8,16 @@ test('isolated public visitors change inputs and confirm simulated purchase', as
     const a = await first.newPage()
     const b = await second.newPage()
     await a.goto('/')
-    await b.goto('/')
+    await expect(a.getByRole('heading', { name: 'Enterprise AI Operations Hub' })).toBeVisible()
+    await a.getByRole('link', { name: '開啟採購 Demo' }).click()
+    await expect(a).toHaveURL(/\/operations\/$/)
+    await b.goto('/operations/')
     await a.getByRole('button', { name: '開始模擬' }).click()
     await b.getByRole('button', { name: '開始模擬' }).click()
     await expect(a.getByRole('heading', { name: '採購 Workflow Console' })).toBeVisible()
+    expect(await first.cookies()).toContainEqual(expect.objectContaining({
+      name: 'hub_demo', path: '/operations/', httpOnly: true, sameSite: 'Strict',
+    }))
     await a.getByLabel('採購需求').fill('請評估採購 P-300')
     await a.getByRole('button', { name: '建立採購草稿' }).click()
     await expect(a.getByText(/採購缺口：16/)).toBeVisible()
@@ -42,7 +48,7 @@ test('isolated public visitors change inputs and confirm simulated purchase', as
 
 test('public Knowledge Agent cites shared documents and refuses restricted knowledge', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/operations/')
   await page.getByRole('button', { name: '開始模擬' }).click()
   await page.getByRole('link', { name: '知識問答' }).click()
   const knowledge = page.getByRole('region', { name: '企業知識問答' })

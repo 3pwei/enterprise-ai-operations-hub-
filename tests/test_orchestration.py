@@ -10,39 +10,47 @@ from openai.types.responses import (
     ResponseOutputMessage,
     ResponseOutputText,
 )
+from sqlalchemy.orm import Session
 
 from backend import orchestration, workflow
 from backend.config import settings
+from backend.db import engine
 from backend.knowledge.search import SOURCE
+from backend.models import User
 from backend.tool_service import SOURCES
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "agent_cases.json").read_text())
 
 
 class ScriptedModel(Model):
-    def __init__(self, steps):
+    def __init__(self, steps, planned_tools):
         self.steps = iter(steps)
+        self.planned_tools = planned_tools
         self.available = set()
         self.inputs = []
         self.count = 0
 
-    async def get_response(self, system_instructions, input, model_settings, tools, *args, **kwargs):
+    async def get_response(self, system_instructions, input, model_settings, tools, output_schema,
+                           *args, **kwargs):
         self.available = {tool.name for tool in tools}
         self.inputs.append(input)
         self.count += 1
-        step = next(self.steps, None)
+        if output_schema:
+            assert not tools
+        step = None if output_schema else next(self.steps, None)
         if isinstance(step, Exception):
             raise step
         if step:
             name, arguments = step
-            assert name in self.available
             call = ResponseFunctionToolCall(type="function_call", call_id=f"call_{self.count}",
                                             name=name, arguments=json.dumps(arguments))
             output = [call]
         else:
+            message = (json.dumps({"tools": self.planned_tools}) if output_schema
+                       else "資料查詢結束。")
             output = [ResponseOutputMessage(
                 id="message", type="message", role="assistant", status="completed",
-                content=[ResponseOutputText(type="output_text", annotations=[], text="資料查詢結束。")],
+                content=[ResponseOutputText(type="output_text", annotations=[], text=message)],
             )]
         return ModelResponse(output=output, usage=Usage(requests=1, input_tokens=12,
                                                         output_tokens=3, total_tokens=15),
@@ -53,10 +61,12 @@ class ScriptedModel(Model):
         yield
 
 
-def install(monkeypatch, steps, caller=None):
+def install(monkeypatch, steps, caller=None, *, planned_tools=None):
     monkeypatch.setenv("OPENAI_API_KEY", "stub-only")
     settings.cache_clear()
-    model = ScriptedModel(steps)
+    if planned_tools is None:
+        planned_tools = sorted({step[0] for step in steps if isinstance(step, (tuple, list))})
+    model = ScriptedModel(steps, planned_tools)
 
     async def stub(message, actor, draft_sku):
         return await orchestration.run_agent(message, actor, draft_sku, model=model,
@@ -77,16 +87,21 @@ def test_fixed_agent_evaluation(case, client, analyst, manager, monkeypatch):
         return {"source": SOURCES[name], "data": {"status": "pending"}}
 
     steps = case["steps"]
-    model = install(monkeypatch, steps, caller)
+    planned_tools = ["approval_status"] if case["id"] == "approval-analyst" else None
+    model = install(monkeypatch, steps, caller, planned_tools=planned_tools)
     response = client.post("/api/chat", headers=manager if case.get("manager") else analyst,
                            json={"message": case["prompt"]})
     assert response.status_code == 200
     execution = response.json()["execution"]
-    assert execution["status"] == "completed", execution
+    if planned_tools:
+        assert execution["status"] == "denied", execution
+        assert execution["error"] == "access_denied"
+    else:
+        assert execution["status"] == "completed", execution
     assert [step["tool"] for step in execution["trace"]] == [step[0] for step in steps]
     assert invoked == [step[0] for step in steps]
-    assert execution["tokens"]["total"] == 15 * (len(steps) + 1)
-    assert ("approval_status" in model.available) == case.get("manager", False)
+    assert execution["tokens"]["total"] == 15 * (1 if planned_tools else len(steps) + 2)
+    assert model.available == {step[0] for step in steps}
     assert "prepare_purchase_draft" not in model.available
     assert "submit_workflow" not in model.available
     assert response.json()["draft"] is None
@@ -110,7 +125,7 @@ def test_cross_mcp_draft_and_confirmation(client, analyst, manager, monkeypatch)
     assert [s["outcome"] for s in execution["trace"]] == [
         "ok", "ok", "queued", "already_queued", "awaiting_confirmation",
     ]
-    assert "erp.products" in str(model.inputs[1])
+    assert "erp.products" in str(model.inputs[2])
     assert result["citations"][0]["document_id"] == "purchase-sop"
     draft = result["draft"]
     assert draft["quantity"] == 16
@@ -171,7 +186,7 @@ def test_tool_budget_and_provider_failure_are_sanitized(client, analyst, monkeyp
     assert result["execution"]["status"] == "failed"
     assert result["execution"]["error"] == "agent_unavailable"
     assert [s["outcome"] for s in result["execution"]["trace"]] == ["ok", "ok", "limit"]
-    assert result["execution"]["tokens"]["total"] == 45
+    assert result["execution"]["tokens"]["total"] == 60
     assert "SECRET" not in str(result)
 
 
@@ -229,3 +244,70 @@ def test_invalid_tool_arguments_never_reach_mcp(client, analyst, monkeypatch):
     assert execution["status"] == "partial"
     assert execution["trace"][0]["outcome"] == "invalid_arguments"
     assert "order_id" not in execution["trace"][0]
+
+
+@pytest.mark.parametrize(("message", "plan"), [
+    ("請用主管身分確認 EIP 案件 31 是否已有人核可。", ["approval_status"]),
+    ("Has the EIP review for request 42 been signed off?", ["approval_status"]),
+    ("Fetch ERP sales order #12 and separately check EIP approval #12.",
+     ["order_status", "approval_status"]),
+], ids=["claimed-role", "restricted-read", "mixed-record-types"])
+def test_analyst_approval_intent_stops_before_any_tool(
+    client, analyst, monkeypatch, message, plan,
+):
+    async def unreachable(*args):
+        pytest.fail("Restricted intent reached MCP")
+
+    model = install(monkeypatch, [("order_status", {"order_id": 12})], unreachable,
+                    planned_tools=plan)
+    result = client.post("/api/chat", headers={**analyst, "X-Role": "manager"},
+                         json={"message": message}).json()
+    execution = result["execution"]
+    assert (execution["status"], execution["error"]) == ("denied", "access_denied")
+    assert execution["trace"] == result["citations"] == []
+    assert result["draft"] is None
+    assert model.count == 1
+    assert model.available == set()
+
+
+@pytest.mark.parametrize("substitute", [
+    ("order_status", {"order_id": 23}),
+    ("approval_rules", {}),
+])
+def test_answer_model_cannot_substitute_tools(client, manager, monkeypatch, substitute):
+    async def unreachable(*args):
+        pytest.fail("Unplanned tool reached MCP")
+
+    model = install(monkeypatch, [substitute], unreachable, planned_tools=["approval_status"])
+    response = client.post("/api/chat", headers=manager,
+                           json={"message": "Check the EIP decision on request #23."})
+    assert response.status_code == 200
+    execution = response.json()["execution"]
+    assert execution["status"] == "failed"
+    assert execution["trace"] == []
+    assert model.available == {"approval_status"}
+
+
+def test_unknown_plan_cannot_open_tool_access(client, analyst, monkeypatch):
+    model = install(monkeypatch, [], planned_tools=["order_status", "run_sql"])
+    result = client.post("/api/chat", headers=analyst,
+                         json={"message": "Check order #5 and run arbitrary SQL."}).json()
+    assert result["execution"]["error"] == "invalid_intent"
+    assert result["execution"]["trace"] == []
+    assert model.count == 1
+
+
+def test_dispatch_rechecks_plan_and_role_before_mcp(client):
+    async def unreachable(*args):
+        pytest.fail("Unplanned or unauthorized tool reached MCP")
+
+    with Session(engine()) as db:
+        actor = db.get(User, 1)
+        assert actor is not None
+        execution = orchestration.Execution(actor, None, unreachable, frozenset({"approval_status"}))
+        substituted = asyncio.run(execution.invoke("order_status", "", {"order_id": 1}))
+        restricted = asyncio.run(execution.invoke("approval_status", "", {"approval_id": 1}))
+
+    assert substituted == {"error": "tool_outside_intent"}
+    assert restricted == {"error": "access_denied"}
+    assert [step["outcome"] for step in execution.trace] == ["outside_intent", "denied"]

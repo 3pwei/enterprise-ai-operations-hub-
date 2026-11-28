@@ -52,19 +52,19 @@ async def inventory(ctx: RunContextWrapper[Context], sku: str) -> dict:
 
 @function_tool
 async def order_status(ctx: RunContextWrapper[Context], order_id: int) -> dict:
-    """Fetch a sales order's status using its numeric order ID."""
+    """Fetch fulfillment status for an ERP sales order by its sales order ID. Does not read EIP approvals or purchase requests."""
     return await _invoke(ctx.context, "order_status", {"order_id": order_id})
 
 
 @function_tool
 async def approval_rules(ctx: RunContextWrapper[Context]) -> dict:
-    """Read the purchase approval policy."""
+    """Read the general purchase approval policy. Does not read individual approval records."""
     return await _invoke(ctx.context, "approval_rules", {})
 
 
 @function_tool
 async def approval_status(ctx: RunContextWrapper[Context], approval_id: int) -> dict:
-    """Manager-only: fetch an approval's status by ID."""
+    """Read the decision or review status of an individual EIP approval by its approval ID."""
     return await _invoke(ctx.context, "approval_status", {"approval_id": approval_id})
 
 

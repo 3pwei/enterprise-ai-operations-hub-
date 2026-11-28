@@ -39,6 +39,15 @@ def test_mcp_enforces_role_signature_and_validation(client):
             invoke(db, "inventory", analyst_token, {"sku": "x' OR 1=1 --"})
 
 
+def test_analyst_cannot_read_approval_via_mcp_transport(client):
+    with Session(engine()) as db:
+        analyst_token = issue_capability(db.get(User, 1))
+    with pytest.raises(ValueError, match="MCP tool failed or access denied"):
+        asyncio.run(call_tool("approval_status", analyst_token, {"approval_id": 1}))
+    order = asyncio.run(call_tool("order_status", analyst_token, {"order_id": 1}))
+    assert order["data"]["status"] == "open"
+
+
 def test_seed_idempotent(client):
     from sqlalchemy import func, select
 

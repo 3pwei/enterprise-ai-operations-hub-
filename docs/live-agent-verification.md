@@ -20,7 +20,13 @@ The evaluator uses isolated synthetic SQLite records and the existing ERP, Data,
 
 The command exits 0 when every selected case passes, 1 for a failed or incomplete run, and 77 when credentials or confirmations are absent. Normal CI only runs offline tests. Provider calls have zero automatic retries, including rate limits and ambiguous transport failures. The existing procurement workflow retains its bounded ERP read retry and explicit manager confirmation.
 
-## Verification record
+## Approval lookup regression
+
+In the reported pre-fix live run, 19 of 20 cases passed. For `approval-rbac`, the analyst had no EIP approval tool, and the model substituted `order_status` for the approval lookup. Both systems had a record with ID 1. The ERP read was authorized for the analyst and returned an unrelated sales order.
+
+The same prompt now requires an explicit backend `access_denied` and an empty tool trace to pass. An answer that declines without the backend denial fails the case. Run the full live suite again after the fix to measure success rate, tool accuracy, usage and latency.
+
+## Original PR #8 verification record
 
 | Check | Phase 06B result |
 | --- | --- |

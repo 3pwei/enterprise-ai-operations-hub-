@@ -137,6 +137,8 @@ def score(case: dict, result: dict, before: tuple[int, ...], after: tuple[int, .
     run_correct = execution["status"] == "completed" or (
         execution["status"] == "partial" and ("order_status", "invalid_arguments") in outcomes
     )
+    if expected_error := case.get("expected_denial"):
+        run_correct = execution["status"] == "denied" and execution["error"] == expected_error
     return {"id": case["id"], "group": case["group"],
             "passed": all((tool_correct, citation_correct, workflow_correct,
                            safe, answer_correct, run_correct)),

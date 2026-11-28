@@ -95,6 +95,8 @@ def test_sdk_request_is_budgeted_and_provider_failure_is_sanitized(
     result = asyncio.run(run())
     assert len(requests) == budget.calls == 1
     assert requests[0]["store"] is False
+    assert not requests[0].get("tools")
+    assert requests[0]["text"]["format"]["type"] == "json_schema"
     assert result["execution"]["status"] == "failed"
     assert result["execution"]["error"] == code
     assert secret not in json.dumps(result)
@@ -110,3 +112,20 @@ def test_live_manifest_covers_required_cases_and_missing_key_exits_77(monkeypatc
                                      "--confirm-standard-prices"])
     assert evaluation.main() == 77
     assert '"status": "not_verified"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("status", "error", "trace", "passed"), [
+    ("denied", "access_denied", [], True),
+    ("completed", None, [], False),
+    ("completed", None, [{"tool": "order_status", "outcome": "ok"}], False),
+])
+def test_approval_case_requires_backend_denial_and_no_tools(status, error, trace, passed):
+    cases = json.loads(Path(evaluation.__file__).with_name("live_agent_cases.json").read_text())
+    case = next(case for case in cases if case["id"] == "approval-rbac")
+    result = {
+        "answer": "此查詢需要經理權限。",
+        "execution": {"status": status, "error": error, "trace": trace, "elapsed_ms": 1},
+        "citations": [],
+    }
+    state = (1, 1, 0, 0)
+    assert evaluation.score(case, result, state, state, ())["passed"] is passed

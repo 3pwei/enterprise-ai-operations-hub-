@@ -38,6 +38,7 @@ SOURCES = {
     "open_orders": "erp.sales_orders+erp.purchase_orders",
     "approval_status": "eip.approvals",
 }
+MANAGER_ONLY_TOOLS = frozenset({"approval_status"})
 
 
 def invoke(db: Session, tool: str, capability: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -46,7 +47,7 @@ def invoke(db: Session, tool: str, capability: str, params: dict[str, Any]) -> d
     actor = 0
     outcome = "denied"
     try:
-        user = verify_capability(db, capability, manager_only=tool == "approval_status")
+        user = verify_capability(db, capability, manager_only=tool in MANAGER_ONLY_TOOLS)
         actor = user.id
         args = ARG_TYPES[tool].model_validate(params)
         scope = demo.workspace_id(db, user)

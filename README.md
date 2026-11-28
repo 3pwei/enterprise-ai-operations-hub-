@@ -1,6 +1,6 @@
 # Enterprise AI Operations Hub
 
-A simulated manufacturing operations dashboard, procurement workflow, and knowledge assistant. Data, ERP, EIP, and Knowledge MCP tools run as stdio subprocesses; FastAPI checks credentials, mints short-lived signed MCP capabilities, and records tool calls in PostgreSQL. Mock Mode is deterministic and requires no paid LLM. With an API key, a single Agents SDK agent selects MCP tools across systems and can request a user-authorized procurement draft. The workflow calculates the gap and a manager confirms submission. All ERP and EIP records are simulated.
+A simulated manufacturing operations dashboard, procurement workflow, and knowledge assistant. Data, ERP, EIP, and Knowledge MCP tools run as stdio subprocesses; FastAPI checks credentials, mints short-lived signed MCP capabilities, and records tool calls in PostgreSQL. Mock Mode is deterministic and requires no paid LLM. With an API key, the Agents SDK identifies the requested operations and selects MCP tools from the plan authorized by the backend. The agent can request a user-authorized procurement draft. The workflow calculates the gap and a manager confirms submission. All ERP and EIP records are simulated.
 
 ## Run locally (developer setup)
 

@@ -1,12 +1,31 @@
 {$DEMO_DOMAIN} {
     encode zstd gzip
+
     route {
-        @private path /docs* /redoc* /openapi.json /health
+        @private path /health /docs /docs/* /redoc /redoc/* /openapi.json /operations/health /operations/docs /operations/docs/* /operations/redoc /operations/redoc/* /operations/openapi.json
         respond @private 404
-        @api path /api/*
-        reverse_proxy @api api:8000
-        root * /srv
-        try_files {path} /index.html
-        file_server
+
+        @operations path /operations
+        redir @operations /operations/ 308
+
+        handle /operations/api/* {
+            uri strip_prefix /operations
+            reverse_proxy api:8000
+        }
+
+        handle_path /operations/* {
+            root * /srv
+            try_files {path} /index.html
+            file_server
+        }
+
+        handle / {
+            root * /landing
+            file_server
+        }
+
+        handle {
+            respond 404
+        }
     }
 }

@@ -75,7 +75,13 @@ jobs:
           DEMO_COOKIE_SECURE=false
           EOF
           docker compose --env-file .env -f deploy/compose.yaml up -d --build --wait
-          curl --retry 10 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1/api/demo/config
+          public_url=http://127.0.0.1
+          curl --retry 10 --retry-delay 2 --retry-connrefused -fsS "$public_url/" | grep -F '開啟採購 Demo'
+          curl -fsS "$public_url/operations/api/demo/config" | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_demo_mode"] is True'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$public_url/operations")" = 308
+          for path in /api/demo/config /health /docs /redoc /openapi.json /operations/health /operations/docs /operations/redoc /operations/openapi.json /manufacturing/; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "$public_url$path")" = 404
+          done
       - run: npm ci
         working-directory: frontend
       - run: npx playwright install --with-deps chromium

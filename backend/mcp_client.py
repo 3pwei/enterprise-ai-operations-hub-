@@ -22,7 +22,7 @@ async def call_tool(tool: str, capability: str, params: dict[str, Any]) -> dict[
         "MCP_SIGNING_KEY": config.mcp_signing_key,
         "PUBLIC_DEMO_MODE": str(config.public_demo_mode).lower(),
     }
-    if tool == "knowledge_search" and config.knowledge_semantic_enabled and not config.public_demo_mode:
+    if tool == "knowledge_search" and config.knowledge_semantic_enabled:
         env.update({
             "KNOWLEDGE_SEMANTIC_ENABLED": "true",
             "KNOWLEDGE_EMBEDDING_MODEL": config.knowledge_embedding_model,
@@ -31,7 +31,7 @@ async def call_tool(tool: str, capability: str, params: dict[str, Any]) -> dict[
             "KNOWLEDGE_SEMANTIC_MIN_SIMILARITY": str(config.knowledge_semantic_min_similarity),
             "KNOWLEDGE_EMBEDDING_BASE_URL": config.knowledge_embedding_base_url,
             "KNOWLEDGE_EMBEDDING_API_KEY": config.knowledge_embedding_api_key or (
-                "" if config.knowledge_embedding_base_url else config.openai_api_key
+                "" if config.public_demo_mode or config.knowledge_embedding_base_url else config.openai_api_key
             ),
         })
     server = StdioServerParameters(command=sys.executable,

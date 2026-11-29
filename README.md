@@ -53,6 +53,6 @@ See [workflow design and demo](docs/workflow.md), [architecture](docs/architectu
 
 - **Live LLM.** The post-PR #9 Lightsail run passed 20 of 20 fixed cases with 100% tool accuracy using `gpt-4o-mini` and the real OpenAI API. It used isolated SQLite, synthetic ERP/EIP records and real stdio MCP subprocesses. The [Phase 06B verification report](docs/live-agent-verification.md) records the metrics, scope and pending production deployment checks.
 - **Offline tests.** Run `pytest -q && ruff check backend tests && mypy backend --follow-imports=silent` for backend checks. Run `cd frontend && npm run build && npx playwright install chromium && npm run test:e2e` for the frontend. Scripted model and Mock Mode tests require no paid LLM. Local Playwright needs a browser installation and a compatible desktop environment.
-- **CI.** GitHub Actions runs the developer Compose browser workflow, the isolated public Compose flow with two browser visitors, and 29 knowledge cases against PostgreSQL/pgvector in CI.
+- **CI.** GitHub Actions runs the developer Compose browser workflow, the isolated public Compose flow with two browser visitors, and the knowledge evaluation suite against PostgreSQL/pgvector.
 
 See [API and MCP contracts](docs/contracts.md).

@@ -19,6 +19,28 @@ from backend.security import verify_capability
 TOOL = "knowledge_search"
 SOURCE = "knowledge.documents"
 VERSION = re.compile(r"(?<![a-z0-9])v([1-9][0-9]{0,8})(?![a-z0-9])|第\s*([1-9][0-9]{0,8})\s*版", re.IGNORECASE)
+# Require both a policy topic and the detail the document actually covers.
+PARAPHRASES = {
+    "請購資料": (
+        r"買料|申請採購|申請購買|請購(?:單)?",
+        r"(?:填寫|要填|須填|需填|得填|提供|準備)(?:哪些|什麼|甚麼|哪幾項)(?:基本)?(?:資料|資訊|欄位)",
+    ),
+    "簽核門檻": (
+        r"財務(?:主管|長)",
+        r"金額|多少|多貴|幾萬|幾元|幾塊",
+        r"(?:需要|要|須|才|開始).{0,6}(?:簽字|簽名|簽核|加簽)",
+    ),
+    "循環盤點": (
+        r"(?<![a-z0-9])[abc] [級類](?:料|物料|商品)",
+        r"點貨|清點|核對庫存|數庫存",
+        r"多久|每隔|多常|幾次",
+    ),
+    "不良品": (
+        r"沒通過檢驗|驗貨沒過|檢查沒過|驗收沒過",
+        r"怎麼處理|怎麼辦|如何處理|要放哪",
+    ),
+    "客訴": (r"客戶投訴|客人投訴", r"多久|幾小時|多少時間|何時", r"回應|回覆|回信|答覆"),
+}
 # Match permissions to both the existing synthetic identity and its current role.
 DEMO_PERMISSIONS = {
     (1, "analyst"): ("shared", "operations", "quality"),
@@ -101,6 +123,10 @@ def search(db: Session, user: User, question: Question) -> tuple[list[Citation],
     if filters.version is not None:
         versions.add(filters.version)
     query = normalize(question.message)
+    paraphrases = {
+        keyword for keyword, patterns in PARAPHRASES.items()
+        if all(re.search(pattern, query) for pattern in patterns)
+    }
     query_embedding = embed(query)
     if len(versions) > 1 or not any(query_embedding):
         return [], strategy
@@ -135,16 +161,19 @@ def search(db: Session, user: User, question: Question) -> tuple[list[Citation],
         statement = statement.add_columns(scoped.c.embedding)
 
     ranked: list[tuple[float, Citation]] = []
+    paraphrase_matches: list[tuple[float, Citation]] = []
     for row in db.execute(statement).mappings():
-        weight = keyword_weight(query, row["keywords"])
-        if not weight:
+        exact = keyword_weight(query, row["keywords"])
+        alternate = min(1.0, max(map(len, paraphrases.intersection(row["keywords"])), default=0) / 8)
+        if not (exact or alternate):
             continue
         cosine = row["similarity"] if vector else sum(
             left * right for left, right in zip(query_embedding, row["embedding"], strict=True)
         )
         citation = Citation.model_validate(row)
-        score = 0.65 * weight + 0.35 * max(0.0, min(1.0, cosine or 0.0))
-        ranked.append((score, citation))
+        score = 0.65 * (exact or alternate) + 0.35 * max(0.0, min(1.0, cosine or 0.0))
+        (ranked if exact else paraphrase_matches).append((score, citation))
+    ranked = ranked or paraphrase_matches
     ranked.sort(key=lambda item: (-item[0], item[1].reference))
     return [citation for _, citation in ranked[:4]], strategy
 

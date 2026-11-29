@@ -1,0 +1,17 @@
+[
+  {"id":"requisition-checks","role":"analyst","message":"部門要補一批零件，送件以前要備齊什麼、先確認手上還有沒有貨？","expected":["purchase-sop@2#1.1"]},
+  {"id":"single-source","role":"manager","message":"這款零件全世界只有原廠能供貨，還得找兩間別的公司湊數嗎？","expected":["purchase-sop@2#2.1"]},
+  {"id":"invoice-variance","role":"analyst","message":"貨到了，帳單上的價錢和實際收進來的紀錄兜不上，要先付給廠商嗎？","expected":["purchase-sop@2#3.1"]},
+  {"id":"approval-limit","role":"manager","message":"未稅六萬的案子，組長點頭後還要拉誰進來核准？","expected":["approval-policy@3#1.1"]},
+  {"id":"delegate","role":"analyst","message":"上司出國人不在，單子要找誰點頭？我送的案子可不可以自己代他批？","expected":["approval-policy@3#2.1"]},
+  {"id":"inventory-variance","role":"analyst","message":"倉庫架上數出來的跟系統登的不同，可以直接改帳嗎？","expected":["stock-policy@2#1.1"]},
+  {"id":"shelf-life","role":"analyst","message":"要出一批會過期的貨，同款東西兩批不同日子會壞，先拿哪批？","expected":["stock-policy@2#2.1"]},
+  {"id":"physical-isolation","role":"analyst","message":"抽檢發現這些零件有瑕疵，現場同仁當班要做哪些動作？","expected":["quality-policy@1#1.1"]},
+  {"id":"complaint-deadlines","role":"analyst","message":"買家來信反映產品有問題，第一封答覆跟後面的正式報告分別什麼時候要交？","expected":["quality-policy@1#2.1"]},
+  {"id":"cross-passage","role":"manager","message":"買設備要拿幾間廠商的書面價格？未稅六萬元還得誰加簽？","expected":["purchase-sop@2#2.1","approval-policy@3#1.1"]},
+  {"id":"unknown","role":"analyst","message":"公司尾牙要去哪家餐廳？","expected":[]},
+  {"id":"unknown-related","role":"analyst","message":"申請購料的表單可以用鉛筆寫嗎？","expected":[]},
+  {"id":"restricted","role":"analyst","message":"被停權的廠商想恢復交易，要哪兩個主管點頭？","filters":{"document_id":"supplier-exception"},"expected":[]},
+  {"id":"expired","role":"manager","message":"情況急迫，能先下單、等貨來再補主管同意嗎？","filters":{"document_id":"archive-approval"},"expected":[]},
+  {"id":"old-version","role":"manager","message":"第一版作業裡送件前要填哪幾項資料？","filters":{"document_id":"purchase-sop","version":1},"expected":[]}
+]

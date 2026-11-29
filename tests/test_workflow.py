@@ -49,6 +49,15 @@ def test_mcp_handoff_confirmation_and_eip(client, analyst, manager):
             Audit.tool == "workflow.submit", Audit.outcome == "ok")) == 1
 
 
+def test_procurement_sku_adjacent_to_chinese_text(client, analyst):
+    for message in ("請評估採購P-300", "請評估採購P-300的需求"):
+        draft = client.post("/api/workflows", headers=analyst, json={"message": message})
+        assert draft.status_code == 200, draft.text
+        assert draft.json()["sku"] == "P-300"
+        assert draft.json()["status"] == "awaiting_confirmation"
+        assert draft.json()["quantity"] == 16
+
+
 def test_no_gap_and_validation(client, analyst, manager):
     # Existing pending PO covers the reorder point and open sales: no duplicate request.
     result = create(client, analyst, "P-100")
@@ -56,7 +65,8 @@ def test_no_gap_and_validation(client, analyst, manager):
     assert result.json()["quantity"] == 0
     assert result.json()["status"] == "no_gap"
     assert client.post(f"/api/workflows/{result.json()['id']}/submit", headers=manager).status_code == 409
-    for message in ["查詢 P-300 庫存", "請採購 P-300 和 P-100"]:
+    for message in ("查詢 P-300 庫存", "請採購 P-300 和 P-100", "請採購P-300和P-100",
+                    "請採購XP-300", "請採購P-300A"):
         assert client.post("/api/workflows", headers=analyst,
                            json={"message": message}).status_code == 422
     assert create(client, analyst, "P-9999").json()["status"] == "failed"

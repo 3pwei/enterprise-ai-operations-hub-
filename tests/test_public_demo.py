@@ -92,3 +92,81 @@ def test_public_cookie_can_be_scoped_to_operations_path(configured, monkeypatch)
         assert "HttpOnly" in cookie
         assert "SameSite=strict" in cookie
         assert "Max-Age=86400" in cookie
+
+
+def test_public_semantic_lookup_via_mcp(configured, monkeypatch):
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from backend.knowledge.semantic_index import rebuild
+
+    question = "如果這個零件就原廠有賣，還得再找兩家公司嗎？"
+    unrelated = "公司尾牙要去哪家餐廳？"
+    requests = []
+
+    class Embeddings(BaseHTTPRequestHandler):
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(payload["input"])
+            if payload["input"] == ["逾時測試 三家"]:
+                self.send_error(503)
+                return
+            data = [
+                {"index": index, "object": "embedding",
+                 "embedding": [1.0, 0.0] if value == question or "供應商詢價" in value else [0.0, 1.0]}
+                for index, value in enumerate(payload["input"])
+            ]
+            if payload["input"] == [unrelated]:
+                data[0]["embedding"] = [-1.0, 0.0]
+            result = {"data": data, "model": payload["model"], "object": "list",
+                      "usage": {"prompt_tokens": 1, "total_tokens": 1}}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(result).encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Embeddings) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            monkeypatch.setenv("PUBLIC_DEMO_MODE", "true")
+            monkeypatch.setenv("KNOWLEDGE_SEMANTIC_ENABLED", "true")
+            monkeypatch.setenv("KNOWLEDGE_EMBEDDING_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+            monkeypatch.setenv("KNOWLEDGE_EMBEDDING_DIMENSIONS", "2")
+            settings.cache_clear()
+            with make_client() as visitor:
+                assert visitor.post("/api/demo/session").status_code == 200
+                assert visitor.post("/api/demo/role", json={"role": "manager"}).status_code == 200
+                initial = visitor.post("/api/knowledge/query", json={"message": question}).json()
+                assert initial["status"] == "no_evidence"
+                assert requests == []
+
+                count = rebuild(engine(), settings())
+                assert count == len(requests[0])
+                assert all("PROC-EX-719" not in passage and "QA-RT-284" not in passage
+                           and "OLD-APP-700" not in passage for passage in requests[0])
+                result = visitor.post("/api/knowledge/query", json={"message": question}).json()
+                assert result["status"] == "answered"
+                assert result["mode"] == "mock"
+                assert result["trace"][0]["strategy"] == "hybrid+sqlite-vector"
+                assert [(c["document_id"], c["paragraph"]) for c in result["citations"]] == [
+                    ("purchase-sop", "2.1"),
+                ]
+
+                unknown = visitor.post("/api/knowledge/query", json={"message": unrelated}).json()
+                assert unknown["status"] == "no_evidence"
+                calls = len(requests)
+                for filters in ({"document_id": "supplier-exception"},
+                                {"document_id": "archive-approval"}, {"version": 1, "document_id": "purchase-sop"}):
+                    blocked = visitor.post(
+                        "/api/knowledge/query", json={"message": question, "filters": filters},
+                    ).json()
+                    assert blocked["status"] == "no_evidence"
+                assert len(requests) == calls
+                fallback = visitor.post("/api/knowledge/query", json={"message": "逾時測試 三家"}).json()
+                assert fallback["status"] == "answered"
+                assert fallback["trace"][0]["strategy"] == "keyword+sqlite-vector"
+        finally:
+            server.shutdown()
+            worker.join()

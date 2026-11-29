@@ -174,6 +174,15 @@ def test_public_manager_cannot_read_private_corpus_or_use_llm(client, analyst, m
     assert allowed["mode"] == "mock"
     assert allowed["citations"][0]["department"] == "shared"
 
+    paraphrase = client.post(QUERY, json={"message": "我要申請買料，需要提供哪些資料？"}).json()
+    assert paraphrase["status"] == "answered"
+    assert paraphrase["mode"] == "mock"
+    assert paraphrase["citations"] == allowed["citations"]
+
+    unknown = client.post(QUERY, json={"message": "申請買料需要用哪個顏色的紙？"}).json()
+    assert unknown["status"] == "no_evidence"
+    assert unknown["citations"] == []
+
     with Session(engine()) as db:
         manager = db.scalar(select(User).where(User.id > 2, User.role == "manager"))
         token = issue_capability(manager)

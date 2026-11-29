@@ -25,7 +25,8 @@ from backend.models import (
 )
 from backend.security import issue_capability
 
-SKU = re.compile(r"\bP-\d+\b", re.IGNORECASE)
+# SKUs are ASCII, so adjacent Chinese characters should delimit them.
+SKU = re.compile(r"\bP-\d+\b", re.IGNORECASE | re.ASCII)
 
 
 class WorkflowError(Exception):

@@ -111,6 +111,41 @@ def test_knowledge_chat_citations_and_durable_mcp_audit(client, analyst):
     assert SECRET not in json.dumps(no_evidence)
 
 
+@pytest.mark.parametrize("message", [
+    "採購步驟有哪些",
+    "採購作業步驟有哪些？",
+    "請問公司的採購流程怎麼走？",
+])
+def test_public_procurement_overview(client, monkeypatch, message):
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "true")
+    monkeypatch.setenv("DEMO_COOKIE_SECURE", "false")
+    settings.cache_clear()
+    assert client.post("/api/demo/session").status_code == 200
+
+    response = client.post(QUERY, json={"message": message})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["status"] == "answered"
+    references = [(c["document_id"], c["paragraph"]) for c in result["citations"]]
+    assert references == [("purchase-sop", "1.1"), ("purchase-sop", "2.1"),
+                          ("purchase-sop", "3.1"), ("approval-policy", "1.1")]
+    assert result["answer"] == "\n".join(
+        f"[{i}] {citation['excerpt']}" for i, citation in enumerate(result["citations"], 1)
+    )
+
+
+@pytest.mark.parametrize(("message", "filters"), [
+    ("採購步驟有哪些", {"document_id": "supplier-exception"}),
+    ("採購流程有哪些 v1", {}),
+    ("採購步驟有哪些需要法務審查", {}),
+])
+def test_procurement_overview_still_requires_current_eligible_evidence(client, message, filters):
+    with Session(engine()) as db:
+        question = Question(message=message, filters=filters)
+        citations, _ = search(db, db.get_one(User, 1), question)
+    assert not citations
+
+
 def test_invalid_signed_capability_is_denied_and_audited(client):
     request_id = str(uuid4())
     with pytest.raises(ValueError, match="MCP tool failed"):

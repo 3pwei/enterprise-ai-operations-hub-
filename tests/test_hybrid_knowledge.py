@@ -53,7 +53,8 @@ def database(request, tmp_path):
         url, connect_args={"options": f"-c search_path={schema},public"}, poolclass=NullPool,
     )
     try:
-        Base.metadata.create_all(db_engine)
+        # Force creation in the test schema even if the database already has public tables.
+        Base.metadata.create_all(db_engine, checkfirst=False)
         yield db_engine
     finally:
         db_engine.dispose()

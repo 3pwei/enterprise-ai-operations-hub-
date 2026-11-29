@@ -170,7 +170,7 @@ def search(db: Session, user: User, question: Question) -> tuple[list[Citation],
     statement = select(scoped, similarity.label("similarity"))
     config = settings()
     semantic_query = None
-    if config.knowledge_semantic_enabled and not config.public_demo_mode:
+    if config.knowledge_semantic_enabled:
         indexed = scoped.outerjoin(SemanticEmbedding, and_(
             SemanticEmbedding.document_id == scoped.c.document_id,
             SemanticEmbedding.paragraph == scoped.c.paragraph,

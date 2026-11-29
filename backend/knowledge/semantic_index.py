@@ -1,8 +1,9 @@
 """Build semantic vectors from the current database without blocking legacy readers."""
 
 import argparse
+from datetime import UTC, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
@@ -17,15 +18,18 @@ BATCH_SIZE = 32
 
 
 def rebuild(bind: Engine, config: Settings) -> int:
-    if config.public_demo_mode:
-        raise ValueError("Semantic indexing is available in developer mode only")
-
     corpus = (
         select(Chunk.document_id, Chunk.paragraph, Document.checksum,
                Document.title, Chunk.section, Chunk.excerpt)
         .join(Document, Document.id == Chunk.document_id)
         .order_by(Chunk.document_id, Chunk.paragraph)
     )
+    if config.public_demo_mode:
+        today = datetime.now(UTC).date()
+        corpus = corpus.where(
+            Document.department == "shared", Document.role == "all",
+            or_(Document.expires_on.is_(None), Document.expires_on > today),
+        )
     with Session(bind) as db:
         snapshot = db.execute(corpus).all()
     if not snapshot:

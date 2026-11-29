@@ -1,22 +1,26 @@
 """Apply identity and metadata constraints before computing relevance or returning text."""
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import literal, or_, select
+from sqlalchemy import and_, literal, or_, select
 from sqlalchemy.orm import Session
 
 from backend import demo
 from backend.config import settings
 from backend.knowledge.embedding import embed, normalize
 from backend.knowledge.index import Department
-from backend.knowledge.models import Chunk, Document, Lookup
+from backend.knowledge.models import Chunk, Document, Lookup, SemanticEmbedding
+from backend.knowledge.semantic import EmbeddingUnavailable, embed_texts
 from backend.models import Audit, User
 from backend.security import verify_capability
 
+logger = logging.getLogger(__name__)
 TOOL = "knowledge_search"
+RESULT_LIMIT = 4
 SOURCE = "knowledge.documents"
 VERSION = re.compile(r"(?<![a-z0-9])v([1-9][0-9]{0,8})(?![a-z0-9])|第\s*([1-9][0-9]{0,8})\s*版", re.IGNORECASE)
 PROCUREMENT_OVERVIEW = re.compile(
@@ -163,41 +167,88 @@ def search(db: Session, user: User, question: Question) -> tuple[list[Citation],
     similarity = (
         1 - scoped.c.embedding.cosine_distance(query_embedding) if vector else literal(0.0)
     )
-    statement = select(
-        scoped.c.document_id, scoped.c.title, scoped.c.version, scoped.c.department,
-        scoped.c.updated_at, scoped.c.paragraph, scoped.c.section, scoped.c.excerpt,
-        scoped.c.keywords, similarity.label("similarity"),
-    )
-    if not vector:
-        statement = statement.add_columns(scoped.c.embedding)
+    statement = select(scoped, similarity.label("similarity"))
+    config = settings()
+    semantic_query = None
+    if config.knowledge_semantic_enabled and not config.public_demo_mode:
+        indexed = scoped.outerjoin(SemanticEmbedding, and_(
+            SemanticEmbedding.document_id == scoped.c.document_id,
+            SemanticEmbedding.paragraph == scoped.c.paragraph,
+            SemanticEmbedding.model == config.knowledge_embedding_model,
+            SemanticEmbedding.dimensions == config.knowledge_embedding_dimensions,
+        ))
+        missing = select(1).select_from(indexed).where(SemanticEmbedding.document_id.is_(None))
+        if db.scalar(select(select(1).select_from(scoped).exists() & ~missing.exists())):
+            try:
+                semantic_query, = embed_texts([question.message], config, query=True)
+            except EmbeddingUnavailable as exc:
+                logger.warning("Semantic knowledge retrieval fell back: %s", exc)
+            else:
+                semantic_value = (
+                    1 - SemanticEmbedding.embedding.cosine_distance(semantic_query)
+                    if vector else SemanticEmbedding.embedding
+                )
+                statement = statement.select_from(indexed).add_columns(
+                    semantic_value.label("semantic_value"),
+                )
 
+    passages = db.execute(statement.order_by(scoped.c.paragraph)).mappings().all()
     overview_query = normalize(VERSION.sub(" ", question.message))
     if PROCUREMENT_OVERVIEW.fullmatch(overview_query):
-        passages = db.execute(statement.order_by(scoped.c.paragraph)).mappings().all()
-        citations: list[Citation] = []
+        lexical = []
         for document_id, keyword in PROCUREMENT_SECTIONS:
             passage = next((row for row in passages
                             if row["document_id"] == document_id and keyword in row["keywords"]), None)
             if passage is not None:
-                citations.append(Citation.model_validate(passage))
-        return citations, strategy
+                lexical.append(Citation.model_validate(passage))
+    else:
+        ranked: list[tuple[float, Citation]] = []
+        paraphrase_matches: list[tuple[float, Citation]] = []
+        for row in passages:
+            exact = keyword_weight(query, row["keywords"])
+            alternate = min(1.0, max(map(len, paraphrases.intersection(row["keywords"])), default=0) / 8)
+            if not (exact or alternate):
+                continue
+            cosine = row["similarity"] if vector else sum(
+                left * right for left, right in zip(query_embedding, row["embedding"], strict=True)
+            )
+            citation = Citation.model_validate(row)
+            score = 0.65 * (exact or alternate) + 0.35 * max(0.0, min(1.0, cosine or 0.0))
+            (ranked if exact else paraphrase_matches).append((score, citation))
+        ranked = ranked or paraphrase_matches
+        ranked.sort(key=lambda item: (-item[0], item[1].reference))
+        lexical = [citation for _, citation in ranked[:RESULT_LIMIT]]
 
-    ranked: list[tuple[float, Citation]] = []
-    paraphrase_matches: list[tuple[float, Citation]] = []
-    for row in db.execute(statement).mappings():
-        exact = keyword_weight(query, row["keywords"])
-        alternate = min(1.0, max(map(len, paraphrases.intersection(row["keywords"])), default=0) / 8)
-        if not (exact or alternate):
-            continue
-        cosine = row["similarity"] if vector else sum(
-            left * right for left, right in zip(query_embedding, row["embedding"], strict=True)
+    # A publication may invalidate vectors while the provider handles the query.
+    # The outer join checks coverage again in the snapshot used for final retrieval.
+    if semantic_query is None or any(row["semantic_value"] is None for row in passages):
+        return lexical, strategy
+
+    semantic: list[tuple[float, Citation]] = []
+    for row in passages:
+        value = row["semantic_value"]
+        cosine = value if vector else sum(
+            left * right for left, right in zip(semantic_query, value, strict=True)
         )
-        citation = Citation.model_validate(row)
-        score = 0.65 * (exact or alternate) + 0.35 * max(0.0, min(1.0, cosine or 0.0))
-        (ranked if exact else paraphrase_matches).append((score, citation))
-    ranked = ranked or paraphrase_matches
-    ranked.sort(key=lambda item: (-item[0], item[1].reference))
-    return [citation for _, citation in ranked[:4]], strategy
+        if cosine >= config.knowledge_semantic_min_similarity:
+            semantic.append((cosine, Citation.model_validate(row)))
+    semantic.sort(key=lambda item: (-item[0], item[1].reference))
+    return fuse(lexical, [citation for _, citation in semantic[:RESULT_LIMIT]]), (
+        "hybrid+pgvector" if vector else "hybrid+sqlite-vector"
+    )
+
+
+def fuse(lexical: list[Citation], semantic: list[Citation]) -> list[Citation]:
+    """Reciprocal rank fusion keeps each lane's scores on a comparable scale."""
+    citations: dict[str, Citation] = {}
+    scores: dict[str, float] = {}
+    for candidates in (lexical, semantic):
+        for rank, citation in enumerate(candidates, 1):
+            ref = citation.reference
+            citations[ref] = citation
+            scores[ref] = scores.get(ref, 0.0) + 1 / (10 + rank)
+    # Python's stable sort keeps the lexical candidate first on equal scores.
+    return sorted(citations.values(), key=lambda citation: -scores[citation.reference])[:RESULT_LIMIT]
 
 
 def invoke(db: Session, capability: str, question: Question, request_id: UUID) -> dict:

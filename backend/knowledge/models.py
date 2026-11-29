@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, ForeignKeyConstraint, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.db import Base
@@ -35,6 +35,23 @@ class Chunk(Base):
     embedding: Mapped[list[float]] = mapped_column(
         VECTOR(DIMENSIONS).with_variant(JSON(), "sqlite"),
     )
+
+
+class SemanticEmbedding(Base):
+    __tablename__ = "knowledge_semantic_embeddings"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["document_id", "paragraph"],
+            ["knowledge_chunks.document_id", "knowledge_chunks.paragraph"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    document_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    paragraph: Mapped[str] = mapped_column(String(16), primary_key=True)
+    model: Mapped[str] = mapped_column(String(128), primary_key=True)
+    dimensions: Mapped[int] = mapped_column(primary_key=True)
+    embedding: Mapped[list[float]] = mapped_column(VECTOR().with_variant(JSON(), "sqlite"))
 
 
 class Lookup(Base):

@@ -6,6 +6,18 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      pgvector:
+        image: pgvector/pgvector:0.8.2-pg16
+        env:
+          POSTGRES_PASSWORD: hub-test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,6 +26,8 @@ jobs:
       - run: ruff check backend tests
       - run: mypy backend --follow-imports=silent
       - run: pytest -q
+        env:
+          TEST_PGVECTOR_DATABASE_URL: postgresql+psycopg://postgres:hub-test@127.0.0.1:${{ job.services.pgvector.ports[5432] }}/postgres
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

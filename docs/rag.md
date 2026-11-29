@@ -19,8 +19,55 @@ For a separate reviewed corpus, make the directory available to the API containe
 
 1. FastAPI authenticates the developer bearer identity or public visitor cookie. The dedicated Knowledge Agent handles `/api/knowledge/query` and policy questions from developer Mock Mode chat. Developer LLM chat uses the [Operations Agent](agent.md), which can select the same Knowledge MCP tool from its authorized plan. The public console uses the explicit endpoint and disables operational chat.
 2. The agent sends a signed, short-lived capability and a correlation ID to the read-only `knowledge_search` MCP tool. The server loads the active user and intersects role and department permissions with optional `department`, `document_id` and `version` filters. It excludes expired versions. If the question specifies a version such as `v2`, that version also restricts retrieval.
-3. PostgreSQL materializes eligible rows before computing exact pgvector cosine distance. The score combines keyword matches (65%) and cosine similarity (35%). When no exact keyword matches, reviewed Chinese query patterns can match an existing section keyword. Each pattern requires clues for both the policy topic and the detail covered in the source. Embeddings are deterministic 384-dimensional hashes of English term/character features and Chinese characters and bigrams. SQLite uses the same score with a local vector calculation. The small corpus uses exact scoring without an ANN index. Coverage depends on the authored keywords and reviewed paraphrase patterns.
+3. In the default retrieval mode, PostgreSQL materializes eligible rows before computing exact pgvector cosine distance. The score combines keyword matches (65%) and cosine similarity (35%). When no exact keyword matches, reviewed Chinese query patterns can match an existing section keyword. Each pattern requires clues for both the policy topic and the detail covered in the source. Embeddings are deterministic 384-dimensional hashes of English term/character features and Chinese characters and bigrams. SQLite uses the same score with a local vector calculation. The small corpus uses exact scoring without an ANN index. Coverage depends on the authored keywords and reviewed paraphrase patterns.
 4. The server emits up to four authorized source passages. Mock Mode quotes them directly. With an API key, the optional Agents SDK step may select or reorder their indices. It receives only the question and authorized passages. It has no tools, and only its validated indices reach the answer renderer. All displayed statements are excerpts with citations. The `inference` field is null because this release does not infer policies. With no evidence, the service returns an explicit refusal to answer.
+
+## Optional semantic retrieval
+
+Developer mode can add a semantic candidate list to the existing keyword and paraphrase candidates. Both lists use the same authorized, current, unexpired passages and explicit query filters. PostgreSQL scores authorized vectors via pgvector cosine distance. The semantic lane applies a minimum similarity even when the keyword lane is empty. Reciprocal rank fusion combines the two ranked lists, removes duplicates by citation reference, and returns at most four original passages. The trace reports `hybrid+pgvector` or `hybrid+sqlite-vector` when both lanes ran.
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `KNOWLEDGE_SEMANTIC_ENABLED` | `false` | Opt in to the semantic retrieval lane in developer mode |
+| `KNOWLEDGE_EMBEDDING_MODEL` | `text-embedding-3-small` | Model to use for both passages and queries |
+| `KNOWLEDGE_EMBEDDING_DIMENSIONS` | `512` | Vector length stored and checked for both inputs |
+| `KNOWLEDGE_EMBEDDING_API_KEY` | empty | Embeddings-only credential. The official OpenAI endpoint can also use the existing `OPENAI_API_KEY` |
+| `KNOWLEDGE_EMBEDDING_BASE_URL` | empty | Optional OpenAI-compatible embeddings endpoint including its `/v1` path. Custom endpoints use only the dedicated embedding credential |
+| `KNOWLEDGE_EMBEDDING_TIMEOUT` | `3` | Provider timeout in seconds, with SDK retries disabled |
+| `KNOWLEDGE_SEMANTIC_MIN_SIMILARITY` | `0.65` | Inclusive cosine threshold. Evaluate the setting for the specific model |
+
+For example, a private OpenAI-compatible service running [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) can use the exact model ID `intfloat/multilingual-e5-small` and 384 dimensions. The Hub adds the E5 retrieval prefixes before embedding. Keep the endpoint's own prefixing disabled. Use the same weights and settings for indexing and serving. Use a fresh model identity when changing weights behind an endpoint. Enable remote embedding only for simulated corpora reviewed for the configured provider. The index command sends passage text and the retrieval worker sends authorized users' questions to that provider.
+
+Start the updated API with the flag off so startup can create the additive table. Supply the model settings, then build vectors from the current database:
+
+```bash
+docker compose exec -T api python -m backend.knowledge.semantic_index
+```
+
+The command can be repeated after publishing documents or changing models. It generates vectors before opening the write transaction and replaces one model/dimension set atomically. Readers can continue using committed vectors or legacy search during the build. A concurrent document change aborts the build if the snapshot changed. Publishing a new revision invalidates the replaced chunks' vectors. If eligible passages have missing vectors for the configured model and dimension, retrieval falls back until a rebuild completes.
+
+Set `KNOWLEDGE_SEMANTIC_ENABLED=true` in developer `.env` and recreate the API with `docker compose up -d --no-deps --force-recreate api`. The same action with the flag set to `false` restores legacy retrieval while retaining the corpus and vectors. Provider timeouts and errors automatically fall back per request. Public Demo searches continue to use the default retrieval path.
+
+### Held-out retrieval evaluation
+
+```bash
+python -m scripts.evaluate_hybrid_knowledge --baseline-only
+python -m scripts.evaluate_hybrid_knowledge
+```
+
+The second command uses the configured embeddings endpoint and an isolated SQLite corpus. It prints expected passages, returned references, retrieval strategy, and aggregate metrics. There are ten evidence-bearing Traditional Chinese questions, including one requiring two passages, and five cases expected to return no passages. The benchmark targets colloquial wording absent from the existing rules, so the baseline here measures this particular gap.
+
+| Metric | Legacy | E5 hybrid, cosine ≥ 0.82 | E5 hybrid, cosine ≥ 0.86 (exploratory) |
+| --- | ---: | ---: | ---: |
+| Correct first passage | 0/10 | 7/10 | 1/10 |
+| All expected passages in top four | 0/10 | 10/10 | 2/10 |
+| Correct passages retrieved | 0/11 | 11/11 | 2/11 |
+| Correct passages among returned passages | N/A | 11/44 | 2/4 |
+| Correct empty results | 5/5 | 4/5 | 5/5 |
+
+The E5 run used quantized ONNX weights from [Xenova/multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small) behind a local OpenAI-compatible endpoint. At 0.82, the corpus had no rule about writing a form in pencil, but the retriever returned related purchasing passages. Cross-passage evidence, restricted, expired, and superseded documents behaved as expected. The comparison measures passage retrieval on the simulated corpus. It does not estimate answer correctness or the quality of the OpenAI configuration.
+
+CI exercises the PostgreSQL/pgvector path with a controlled embeddings response, including replay, timeout, fallback, filters, deduplication, and document replacement during indexing.
 
 ## Authorization and audit
 

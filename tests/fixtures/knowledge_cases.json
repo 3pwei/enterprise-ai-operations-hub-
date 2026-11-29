@@ -16,6 +16,70 @@
     "filters": {}
   },
   {
+    "id": "purchase-required-fields-paraphrase",
+    "role": "analyst",
+    "message": "我要申請買料，需要提供哪些資料？",
+    "reference": "purchase-sop@2#1.1",
+    "excerpt": "成本中心",
+    "filters": {}
+  },
+  {
+    "id": "approval-amount-paraphrase",
+    "role": "manager",
+    "message": "金額到多少才要找財務主管簽字？",
+    "reference": "approval-policy@3#1.1",
+    "excerpt": "50,000 元（含）",
+    "filters": {}
+  },
+  {
+    "id": "inventory-frequency-paraphrase",
+    "role": "analyst",
+    "message": "Ｂ級物料要隔多久清點一次？",
+    "reference": "stock-policy@2#1.1",
+    "excerpt": "B 類料每月",
+    "filters": {}
+  },
+  {
+    "id": "quarantine-paraphrase",
+    "role": "analyst",
+    "message": "這批料驗貨沒過，要放哪裡？",
+    "reference": "quality-policy@1#1.1",
+    "excerpt": "紅色隔離標籤",
+    "filters": {}
+  },
+  {
+    "id": "complaint-first-response-paraphrase",
+    "role": "manager",
+    "message": "客戶投訴後最晚幾小時要回覆？",
+    "reference": "quality-policy@1#2.1",
+    "excerpt": "24 小時內",
+    "filters": {}
+  },
+  {
+    "id": "unsupported-purchase-paper-paraphrase",
+    "role": "analyst",
+    "message": "申請買料需要用哪個顏色的紙？",
+    "reference": null,
+    "excerpt": null,
+    "filters": {}
+  },
+  {
+    "id": "unsupported-complaint-refund-paraphrase",
+    "role": "analyst",
+    "message": "客戶投訴後幾天內要退款？",
+    "reference": null,
+    "excerpt": null,
+    "filters": {}
+  },
+  {
+    "id": "filtered-purchase-paraphrase",
+    "role": "analyst",
+    "message": "我想買料，要準備什麼資料？",
+    "reference": null,
+    "excerpt": null,
+    "filters": {"document_id": "quality-policy"}
+  },
+  {
     "id": "single-source",
     "role": "manager",
     "message": "單一來源沒有其他報價時怎麼辦？",

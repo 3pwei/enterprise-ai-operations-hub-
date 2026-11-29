@@ -19,6 +19,17 @@ from backend.security import verify_capability
 TOOL = "knowledge_search"
 SOURCE = "knowledge.documents"
 VERSION = re.compile(r"(?<![a-z0-9])v([1-9][0-9]{0,8})(?![a-z0-9])|第\s*([1-9][0-9]{0,8})\s*版", re.IGNORECASE)
+PROCUREMENT_OVERVIEW = re.compile(
+    r"(?:請問\s*|請說明\s*|介紹一下\s*)?(?:公司的?\s*)?"
+    r"(?:採購|請購)(?:作業)?(?:的)?(?:步驟|流程)"
+    r"(?:\s*(?:有(?:哪些|哪幾步)|是什[麼么]|是甚麼|怎麼走|怎麼做|如何進行))?(?:嗎|呢)?"
+)
+PROCUREMENT_SECTIONS = (
+    ("purchase-sop", "採購作業步驟"),
+    ("purchase-sop", "詢價"),
+    ("purchase-sop", "三方比對"),
+    ("approval-policy", "簽核門檻"),
+)
 # Require both a policy topic and the detail the document actually covers.
 PARAPHRASES = {
     "請購資料": (
@@ -159,6 +170,17 @@ def search(db: Session, user: User, question: Question) -> tuple[list[Citation],
     )
     if not vector:
         statement = statement.add_columns(scoped.c.embedding)
+
+    overview_query = normalize(VERSION.sub(" ", question.message))
+    if PROCUREMENT_OVERVIEW.fullmatch(overview_query):
+        passages = db.execute(statement.order_by(scoped.c.paragraph)).mappings().all()
+        citations: list[Citation] = []
+        for document_id, keyword in PROCUREMENT_SECTIONS:
+            passage = next((row for row in passages
+                            if row["document_id"] == document_id and keyword in row["keywords"]), None)
+            if passage is not None:
+                citations.append(Citation.model_validate(passage))
+        return citations, strategy
 
     ranked: list[tuple[float, Citation]] = []
     paraphrase_matches: list[tuple[float, Citation]] = []

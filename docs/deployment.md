@@ -23,3 +23,11 @@ Validate DNS, edge throttling, the restore procedure and a live external browser
 If acceptance fails before public writes resume, stop the candidate and restart the previous images and Compose configuration against the original volume. Verify the old mount, baseline records and external endpoints before reopening. If the candidate has accepted writes, freeze writes and back up the candidate first. Reconcile those writes using a verified recovery before reopening the old release. A volume switch by itself cannot preserve post-cutover writes.
 
 Public mode uses simulated role switching and deterministic answers. It disables developer credentials, Agent chat and generative LLM requests. Verify the Phase 06 real-LLM Agent with the existing live smoke script against a private, authenticated instance of the same release using simulated data and the approved request budget. Keep that instance off the public gateway.
+
+## Phase 08B evidence checklist
+
+Capture the running API, DB, web and Embedding container image revisions or digests and their health states from the active Compose project. Check volumes against the cutover log. Compare `free -m`, `swapon --show`, `df -h /` and `docker stats --no-stream` during a normal test query with the configured limits. Read only allowlisted configuration values when recording the Embedding model, dimensions, semantic threshold and timeout. Keep the full environment and container secrets private.
+
+Run the [private E5 smoke probe](../deploy/e5/README.md) from the private Docker network. Check the ONNX and tokenizer digests against the deployment record. Query `pg_extension` for the vector version and compare `vector_dims(embedding)`, the declared dimensions and corpus coverage in `knowledge_semantic_embeddings`. Record both a cited `hybrid+pgvector` query and an access-controlled no-evidence result. Rehearse provider failure on a separate instance. Review a current backup checksum and isolated restore plus the tested rollback image/volume pair. Reuse evidence when the timestamps, images and volume IDs match the running release.
+
+Use existing recovery evidence before re-running restore or rollback. Run any drill with an isolated database and keep the production project serving. The [acceptance report](final-acceptance-report.md) records which checks could be completed remotely.

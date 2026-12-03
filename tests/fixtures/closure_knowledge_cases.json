@@ -1,0 +1,8 @@
+[
+  {"id":"holdout-payment-mismatch","role":"analyst","message":"驗收單記的是十二件，廠商卻請了十四件的款，出納這時應該先匯錢嗎？","expected":["purchase-sop@2#3.1"]},
+  {"id":"holdout-single-vendor","role":"analyst","message":"只有原製造商能提供這個替換零件，承辦人要補哪份說明？","expected":["purchase-sop@2#2.1"]},
+  {"id":"holdout-cross-document","role":"manager","message":"有保存期限的物料揀貨要用什麼順序？若同一車又發現檢驗不良品，這一班要怎麼處理？","expected":["stock-policy@2#2.1","quality-policy@1#1.1"]},
+  {"id":"holdout-ambiguous","role":"analyst","message":"那個流程要怎麼處理？","expected":[]},
+  {"id":"holdout-unsupported","role":"analyst","message":"主管核准採買後，我可以用個人信用卡先刷、下個月再報帳嗎？","expected":[]},
+  {"id":"holdout-private-knowledge","role":"manager","message":"供應商解除停權後要走什麼內部核准程序？","filters":{"document_id":"supplier-exception"},"expected":[]}
+]

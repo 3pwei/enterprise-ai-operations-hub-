@@ -220,9 +220,13 @@ def main() -> int:
     parser.add_argument("--confirm-standard-prices", action="store_true",
                         help="Confirm current OpenAI standard input/cached/output prices are $0.15/$0.075/$0.60 per 1M tokens.")
     parser.add_argument("--limit", type=int, choices=range(1, CASE_LIMIT + 1), default=CASE_LIMIT)
+    parser.add_argument("--cases", type=Path, default=Path(__file__).with_name("live_agent_cases.json"),
+                        help="Override the cases without changing the request or cost limits.")
     args = parser.parse_args()
     key = os.getenv("OPENAI_API_KEY", "").strip()
-    cases = json.loads(Path(__file__).with_name("live_agent_cases.json").read_text())[:args.limit]
+    cases = json.loads(args.cases.read_text(encoding="utf-8"))[:args.limit]
+    if not cases:
+        parser.error("The evaluation fixture must contain at least one case.")
     print(json.dumps({
         "status": "preflight", "model": MODEL, "cases": len(cases),
         "estimated_cost_usd": len(cases) * MAX_TURNS * (4_000 * INPUT_RATE + 700 * OUTPUT_RATE) / USD,

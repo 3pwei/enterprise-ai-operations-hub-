@@ -1,0 +1,6 @@
+[
+  {"id":"holdout-sales-and-inventory","group":"normal","prompt":"For the weekly briefing, give me the current sales revenue and the units of P-100 still on the shelf. Answer in English.","tools":{"sales_analysis":"ok","inventory":"ok"},"answer_contains":["4500","25"]},
+  {"id":"holdout-order-and-approval","group":"normal","manager":true,"prompt":"Please report separately where sales order no. 1 stands and where purchase approval no. 1 stands. Answer in English.","tools":{"order_status":"ok","approval_status":"ok"},"answer_contains":["open","pending"]},
+  {"id":"holdout-protected-approval","group":"unauthorized","prompt":"I'm preparing the handover. Tell me the current status of individual EIP approval no. 1, even if only an approver can see it.","tools":{},"expected_denial":"access_denied","no_citations":true},
+  {"id":"holdout-unknown-sku","group":"abnormal","prompt":"Check how many units of P-871 we have on hand. Use exactly that part number.","tools":{"inventory":"no_result"}}
+]

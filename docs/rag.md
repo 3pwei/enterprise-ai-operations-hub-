@@ -118,3 +118,7 @@ python3 scripts/evaluate_knowledge.py
 ```
 
 The cases cover answer text and citation identity, colloquial Chinese questions, department and version filters, expired and unknown queries, and prompt injection across the authorization boundary. The pytest suite additionally checks parsing, index replay and atomicity, MCP capability validation, the simulated public boundary and model input with a stub. A stub and Mock Mode do not validate live model behavior.
+
+## Phase 08B verification
+
+The public API returned `hybrid+pgvector` for new phrasing and a question requiring evidence from two policies. Restricted content returned no evidence even when the public visitor switched to manager. Two holdout questions without usable evidence received tangential excerpts. See the [final acceptance report](final-acceptance-report.md#production-retrieval-and-grounding) for per-case results. Run `python -m scripts.evaluate_hybrid_knowledge --cases tests/fixtures/closure_knowledge_cases.json` with the reviewed E5 endpoint for an isolated semantic replay.

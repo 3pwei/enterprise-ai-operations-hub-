@@ -32,6 +32,8 @@
 
 The Phase 08A cutover materials target `e47f87f`, `intfloat/multilingual-e5-small` and 384 dimensions. The cutover configuration sets minimum cosine similarity 0.836, a six-second provider timeout, and a limit of 0.75 vCPU and 768 MiB for the provider container. These are recorded settings. A supplied cutover log excerpt recorded nine existing 384-dimensional semantic vectors and a healthy Embedding container before the temporary API check. It also showed a successful hybrid probe on the candidate. The current public API provides independent evidence of pgvector hybrid queries. Internal image labels, weights checksum, vector table inventory, extension version and query/document dimensions require host access. The repository uses exact cosine scoring with 384-dimensional pgvector columns for the small corpus. There is no ANN HNSW or IVFFlat requirement.
 
+A live replay of the [original 15 hybrid cases](../tests/fixtures/hybrid_knowledge_cases.json) returned HTTP success on all 15 queries. It had 6/10 correct first sources, 8/10 complete positives, 9/11 required passages, 9/22 correct citations and 5/5 correct abstentions. `approval-limit` and `physical-isolation` did not return their expected passages. Client round-trip P95 was 4,792 ms over these 15 cases. This live PostgreSQL run uses the deployed configuration. The historical SQLite benchmark used different similarity settings and is a separate reference.
+
 The six questions in [the closure fixture](../tests/fixtures/closure_knowledge_cases.json) were scored against predefined expected paragraph IDs. Local legacy evaluation used SQLite. Public hybrid evaluation used one synthetic workspace and the existing Knowledge API. Public role policy was included in the expectations for the restricted case.
 
 | Metric | Local legacy | Live public hybrid |
@@ -53,7 +55,7 @@ The six questions in [the closure fixture](../tests/fixtures/closure_knowledge_c
 | Unsupported credit-card reimbursement | Returned 4 unrelated paragraphs and marked the query answered | 2,705 ms |
 | Restricted supplier procedure as public manager | No evidence; expected `keyword+pgvector` path with no eligible sources | 2,660 ms |
 
-Twenty-four-hour workspace setup and role switch time are outside the query measurements. The observed query P95 was 2,867 ms by nearest rank over six samples. This is a client round trip. Source fidelity passed, but relevance and abstention failed for two questions. The [historical retrieval evaluation](rag.md#held-out-retrieval-evaluation) similarly reported one unsupported-query false positive. Keep both fixtures unchanged and validate any general improvement separately. No production fault was induced. Controlled timeout/fallback tests and the public filtered result cover different paths.
+Twenty-four-hour workspace setup and role switch time are outside the query measurements. The observed query P95 was 2,867 ms by nearest rank over six samples. This is a client round trip. Source fidelity passed, but relevance and abstention failed for two questions. The [historical retrieval evaluation](rag.md#held-out-retrieval-evaluation) similarly reported one unsupported-query false positive. The two fixed-suite misses also need to be included in the regression gate. Keep both fixtures unchanged and validate any general improvement separately. No production fault was induced. Controlled timeout/fallback tests and the public filtered result cover different paths.
 
 ## Security and recovery
 

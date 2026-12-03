@@ -15,7 +15,7 @@ def embed_texts(texts: list[str], config: Settings, *, query: bool = False) -> l
     model = config.knowledge_embedding_model
     endpoint = config.knowledge_embedding_base_url
     key = config.knowledge_embedding_api_key
-    if not endpoint:
+    if not endpoint and not config.public_demo_mode:
         key = key or config.openai_api_key
     if not key and not endpoint:
         raise EmbeddingUnavailable("Set KNOWLEDGE_EMBEDDING_API_KEY")

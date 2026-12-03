@@ -24,14 +24,14 @@ For a separate reviewed corpus, make the directory available to the API containe
 
 ## Optional semantic retrieval
 
-Developer mode can add a semantic candidate list to the existing keyword and paraphrase candidates. Both lists use the same authorized, current, unexpired passages and explicit query filters. PostgreSQL scores authorized vectors via pgvector cosine distance. The semantic lane applies a minimum similarity even when the keyword lane is empty. Reciprocal rank fusion combines the two ranked lists, removes duplicates by citation reference, and returns at most four original passages. The trace reports `hybrid+pgvector` or `hybrid+sqlite-vector` when both lanes ran.
+Developer and public mode can add a semantic candidate list to the existing keyword and paraphrase candidates. Both lists use the same authorized, current, unexpired passages and explicit query filters. PostgreSQL scores authorized vectors via pgvector cosine distance. The semantic lane applies a minimum similarity even when the keyword lane is empty. Reciprocal rank fusion combines the two ranked lists, removes duplicates by citation reference, and returns at most four original passages. The trace reports `hybrid+pgvector` or `hybrid+sqlite-vector` when both lanes ran.
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
-| `KNOWLEDGE_SEMANTIC_ENABLED` | `false` | Opt in to the semantic retrieval lane in developer mode |
+| `KNOWLEDGE_SEMANTIC_ENABLED` | `false` | Opt in to the semantic retrieval lane |
 | `KNOWLEDGE_EMBEDDING_MODEL` | `text-embedding-3-small` | Model to use for both passages and queries |
 | `KNOWLEDGE_EMBEDDING_DIMENSIONS` | `512` | Vector length stored and checked for both inputs |
-| `KNOWLEDGE_EMBEDDING_API_KEY` | empty | Embeddings-only credential. The official OpenAI endpoint can also use the existing `OPENAI_API_KEY` |
+| `KNOWLEDGE_EMBEDDING_API_KEY` | empty | Embeddings-only credential. In developer mode the official OpenAI endpoint can also use the existing `OPENAI_API_KEY` |
 | `KNOWLEDGE_EMBEDDING_BASE_URL` | empty | Optional OpenAI-compatible embeddings endpoint including its `/v1` path. Custom endpoints use only the dedicated embedding credential |
 | `KNOWLEDGE_EMBEDDING_TIMEOUT` | `3` | Provider timeout in seconds, with SDK retries disabled |
 | `KNOWLEDGE_SEMANTIC_MIN_SIMILARITY` | `0.65` | Inclusive cosine threshold. Evaluate the setting for the specific model |
@@ -46,7 +46,28 @@ docker compose exec -T api python -m backend.knowledge.semantic_index
 
 The command can be repeated after publishing documents or changing models. It generates vectors before opening the write transaction and replaces one model/dimension set atomically. Readers can continue using committed vectors or legacy search during the build. A concurrent document change aborts the build if the snapshot changed. Publishing a new revision invalidates the replaced chunks' vectors. If eligible passages have missing vectors for the configured model and dimension, retrieval falls back until a rebuild completes.
 
-Set `KNOWLEDGE_SEMANTIC_ENABLED=true` in developer `.env` and recreate the API with `docker compose up -d --no-deps --force-recreate api`. The same action with the flag set to `false` restores legacy retrieval while retaining the corpus and vectors. Provider timeouts and errors automatically fall back per request. Public Demo searches continue to use the default retrieval path.
+Set `KNOWLEDGE_SEMANTIC_ENABLED=true` in developer `.env` and recreate the API with `docker compose up -d --no-deps --force-recreate api`. The same action with the flag set to `false` restores legacy retrieval while retaining the corpus and vectors. Provider timeouts and errors automatically fall back per request. Public Demo searches use the default retrieval path until explicitly enabled.
+
+### Enable on the public Demo
+
+The public API still renders original excerpts in Mock Mode. When embedding is enabled, the index
+command sends only current, unexpired, shared documents with role `all` to the configured provider.
+Public retrieval sends the visitor's query to that provider and only ranks passages in the same public
+scope. Inform visitors of this data flow before enabling a remote provider. The provider key belongs in
+the host-only Compose environment file under `KNOWLEDGE_EMBEDDING_API_KEY`. Keep the general
+`OPENAI_API_KEY` empty. A private E5 endpoint can instead use `KNOWLEDGE_EMBEDDING_BASE_URL`.
+
+1. Use the existing production Compose project, environment file and all volume/image overrides.
+   Update its Compose definition and API image to this release with semantic retrieval disabled.
+2. Configure model, dimensions, provider and the evaluated cosine threshold. Recreate only the API
+   to apply the settings. Run `python -m backend.knowledge.semantic_index` inside that container.
+   The semantic table is created at API startup and the command is safe to rerun.
+3. Set `KNOWLEDGE_SEMANTIC_ENABLED=true` and recreate only the API. Confirm an authenticated public
+   demo lookup shows `hybrid+pgvector`, checking colloquial questions, unsupported questions and
+   document permissions. Monitor provider usage and apply edge throttling to session creation and
+   knowledge queries before exposing a metered endpoint to anonymous traffic.
+4. To revert retrieval, set the flag to `false` and recreate only the API. The database and vectors
+   stay in place. Requests also fall back individually on provider failures or an incomplete index.
 
 ### Held-out retrieval evaluation
 

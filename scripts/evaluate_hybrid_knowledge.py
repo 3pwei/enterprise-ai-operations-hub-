@@ -56,8 +56,9 @@ def evaluate(cases, *, hybrid: bool) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-only", action="store_true")
+    parser.add_argument("--cases", type=Path, default=CASES, help="Override the retrieval fixture.")
     args = parser.parse_args()
-    cases = json.loads(CASES.read_text(encoding="utf-8"))
+    cases = json.loads(args.cases.read_text(encoding="utf-8"))
     with TemporaryDirectory() as directory:
         os.environ["DATABASE_URL"] = f"sqlite:///{directory}/held-out.db"
         os.environ["PUBLIC_DEMO_MODE"] = "false"

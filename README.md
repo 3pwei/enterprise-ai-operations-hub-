@@ -14,9 +14,9 @@ The developer and public simulation configurations run separately. These steps s
 5. Open **企業知識問答**, choose **請購單需要填哪些欄位？**, and expand the SOP citation and MCP trace. The developer analyst and manager can compare department access using the [RAG demo](docs/rag.md#reproduce-the-demo).
 6. `docker compose down` when done. Add `-v` only if you intend to remove the database volume.
 
-For a local development run, use Python 3.12 and Node 22: `python -m venv .venv && .venv/bin/pip install -e '.[dev]'`, export the variables from `.env`, set `DATABASE_URL=sqlite:///./hub.db` for a local demo, run `.venv/bin/uvicorn backend.api:app --reload`; then `cd frontend && npm ci && npm run dev`. Docker Compose uses PostgreSQL. SQLite is supported for isolated local tests.
+For a local development run, use Python 3.12 and Node 22.12 or a newer Node 22 release: `python -m venv .venv && .venv/bin/pip install -e '.[dev]'`, export the variables from `.env`, set `DATABASE_URL=sqlite:///./hub.db` for a local demo, run `.venv/bin/uvicorn backend.api:app --reload`; then `cd frontend && npm ci && npm run dev`. Docker Compose uses PostgreSQL. SQLite is supported for isolated local tests.
 
-## Architecture
+## Logical architecture
 
 ```mermaid
 flowchart TD
@@ -55,4 +55,6 @@ See [workflow design and demo](docs/workflow.md), [architecture](docs/architectu
 - **Offline tests.** Run `pytest -q && ruff check backend tests && mypy backend --follow-imports=silent` for backend checks. Run `cd frontend && npm run build && npx playwright install chromium && npm run test:e2e` for the frontend. Scripted model and Mock Mode tests require no paid LLM. Local Playwright needs a browser installation and a compatible desktop environment.
 - **CI.** GitHub Actions runs the developer Compose browser workflow, the isolated public Compose flow with two browser visitors, and the knowledge evaluation suite against PostgreSQL/pgvector.
 
-See [API and MCP contracts](docs/contracts.md).
+To try the [public demo](https://ai.milespapa.com/operations/), choose **開始模擬**, create a P-300 draft, and switch to the simulated manager to confirm it. Choose **知識問答** for cited SOP excerpts and expand the RAG/MCP trace to see the retrieval strategy.
+
+The [deployment topology](docs/architecture.md#deployment-topology) shows where the public gateway, API, database and private Embedding provider run. The [Phase 08B acceptance report](docs/final-acceptance-report.md), [changelog](CHANGELOG.md) and [v1.0.0 release notes draft](docs/release-notes-v1.0.0.md) track the release gates. See [API and MCP contracts](docs/contracts.md) for the developer interfaces.

@@ -57,7 +57,8 @@ test('public Knowledge Agent cites shared documents and refuses restricted knowl
   await knowledge.getByText('採購作業 SOP · v2 · §1.1 請購前置檢查').click()
   await expect(knowledge.locator('blockquote')).toContainText('成本中心')
   await knowledge.getByText('RAG / MCP 執行追蹤').click()
-  await expect(knowledge.getByText('keyword+pgvector', { exact: false })).toBeVisible()
+  const strategy = process.env.PUBLIC_DEMO_RETRIEVAL_STRATEGY ?? 'keyword+pgvector'
+  await expect(knowledge.getByText(strategy, { exact: false })).toBeVisible()
 
   await page.getByRole('button', { name: '切換為 manager' }).click()
   await expect(page.getByRole('button', { name: '切換為 analyst' })).toBeVisible()
